@@ -1,23 +1,18 @@
-# ============================================================
-# 平衡车 BLE 上位机所需的工程默认配置
-#   注意：sdkconfig.defaults 只在【首次生成 sdkconfig 时】生效。
-#   本工程已存在 sdkconfig，要让下列项落地，需重新生成一次：
-#     删除(备份) sdkconfig 后  idf.py reconfigure   （见 host/README 或构建步骤）
-# ============================================================
+# ESP32-S3 平衡小车的可版本控制默认配置。
+# `sdkconfig` 由 ESP-IDF 自动生成且被忽略；修改本文件后执行 `idf.py reconfigure`。
 
-# ---- 蓝牙：只用 BLE，host 用 NimBLE(比 Bluedroid 省 flash/RAM) ----
+# ---- 目标、烧录与分区 ----
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_2MB=y
+# NimBLE 固件需要大于默认 1 MB 的应用分区。
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# ---- 蓝牙：仅 BLE，使用 NimBLE（比 Bluedroid 占用更少 Flash/RAM） ----
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 
-# 首选 ATT MTU 调大：遥测行(~90B)一次 notify 发完，避免被默认 23B MTU 截断
+# 遥测行约 90 B；增大 MTU 以避免默认 23 B MTU 导致的分片。
 CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=256
 
-# GAP 默认设备名（代码里也会 ble_svc_gap_device_name_set 覆盖）
+# GAP 默认设备名；运行时也会由 ble_svc_gap_device_name_set() 设置。
 CONFIG_BT_NIMBLE_SVC_GAP_DEVICE_NAME="BalanceCar"
-
-# ---- 分区：single-app large(factory≈1.375MB)，容纳 NimBLE 版固件 ----
-# 原来是 single-app(1MB)，加了蓝牙后可能装不下，改用 large（2MB flash 也够放）
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
-
-# 说明：若 esptool 查到模组实际为 8/16MB，可再把 flash 大小改成实际值以更宽松：
-#   CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y   （二选一，别和 2MB 同时开）
