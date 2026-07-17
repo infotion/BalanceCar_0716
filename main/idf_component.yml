@@ -1,0 +1,9 @@
+## IDF 组件管理清单
+## 本阶段（标准 TB6612 三线驱动：MCPWM 调速 + GPIO 方向）只用到 ESP-IDF
+## 内置的 esp_driver_mcpwm / esp_driver_gpio，无需任何外部组件。
+## 后续做“编码器 + PID 速度环”时，可再把 pid_ctrl / bdc_motor 加回来：
+##   pid_ctrl: "^0.1.1"
+##   bdc_motor: "^0.2.0"
+dependencies:
+  idf:
+    version: ">=5.0"

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>平衡车上位机</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --panel:#ffffff; --ink:#1c2430; --muted:#6b7684;
+    --line:#e3e8f0; --accent:#2563eb; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444;
+    --c-pitch:#2563eb; --c-err:#f59e0b; --c-out:#10b981; --c-v:#a855f7; --c-bias:#ef4444;
+    --shadow:0 1px 3px rgba(20,30,50,.08),0 1px 2px rgba(20,30,50,.06);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#0f141b; --panel:#161d27; --ink:#e6ebf2; --muted:#93a0b0;
+           --line:#26313f; --accent:#4f8cff; --shadow:none; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--ink);font-size:14px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+         padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.3px}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:20px;
+        font-size:12px;font-weight:600;background:var(--line);color:var(--muted)}
+  .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  .pill.on{background:rgba(16,185,129,.15);color:var(--ok)} .pill.on .dot{background:var(--ok)}
+  .pill.off{background:rgba(239,68,68,.13);color:var(--bad)} .pill.off .dot{background:var(--bad)}
+  .grow{flex:1}
+  button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+         padding:6px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+  button:hover{border-color:var(--accent)} button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.estop{background:var(--bad);border-color:var(--bad);color:#fff;font-size:15px;padding:8px 18px}
+  button.ghost{background:transparent}
+  button.sm{padding:4px 9px;font-size:12px}
+  input,select{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+        padding:6px 8px;border-radius:7px;width:100%}
+  main{display:grid;gap:14px;padding:14px;grid-template-columns:1fr 1fr;max-width:1400px;margin:0 auto}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+  .panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 10px}
+  .span2{grid-column:1 / -1}
+  canvas{width:100%;height:150px;display:block;background:transparent}
+  .chart-lbl{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:2px 2px 8px}
+  .chart-lbl b{font-weight:600}
+  .swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  /* ---- 数值分组 ---- */
+  .tile-grp{margin-bottom:12px} .tile-grp:last-child{margin-bottom:0}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .tile{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+  .tile .k{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .v{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+  /* ---- 分组小标题 ---- */
+  .grp{font-size:11px;font-weight:700;color:var(--accent);margin:14px 0 7px;
+       text-transform:uppercase;letter-spacing:.5px;border-left:3px solid var(--accent);padding-left:7px}
+  .grp:first-child{margin-top:0}
+  /* ---- 参数行 ---- */
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+  .row label{min-width:38px;color:var(--muted);font-weight:600}
+  .field{display:flex;gap:6px;align-items:center}
+  .field input{width:84px}
+  .slider{display:grid;grid-template-columns:60px 1fr 78px 50px;gap:8px;align-items:center;margin-bottom:7px}
+  .slider label{font-weight:600;font-size:13px}
+  .slider input[type=range]{width:100%}
+  .slider input[type=number]{width:100%}
+  /* ---- 开关 switch ---- */
+  .tog-row{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+  .switch{position:relative;display:inline-block;width:46px;height:26px;flex:none}
+  .switch input{opacity:0;width:0;height:0;position:absolute}
+  .switch .track{position:absolute;inset:0;background:var(--line);border-radius:26px;transition:background .22s;cursor:pointer}
+  .switch .track::before{content:"";position:absolute;height:20px;width:20px;left:3px;top:3px;
+        background:#fff;border-radius:50%;transition:transform .22s;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  .switch input:checked + .track{background:var(--ok)}
+  .switch input:checked + .track::before{transform:translateX(20px)}
+  .tog-row .lbl{font-weight:600;min-width:120px}
+  .tog-row .st{font-size:12px;font-weight:700;color:var(--muted);min-width:32px}
+  #console{height:170px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;
+        padding:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;line-height:1.45}
+  #console .tx{color:var(--accent)} #console .sys{color:var(--muted)}
+  .hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+  .divider{border:none;border-top:1px solid var(--line);margin:12px 0}
+  .at-status{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+  @media(max-width:820px){ main{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛴 平衡车上位机</h1>
+  <span class="pill" id="connPill"><span class="dot"></span><span id="connText">未连接</span></span>
+  <span class="pill" id="logPill"><span class="dot"></span><span id="logText">日志…</span></span>
+  <span class="grow"></span>
+  <span class="pill" id="statePill"><span id="stateText">—</span></span>
+  <button class="estop" id="estopBtn">■ 急停 STOP</button>
+</header>
+
+<main>
+  <!-- 实时曲线 -->
+  <section class="panel span2">
+    <h2>实时曲线</h2>
+    <div class="chart-lbl">
+      <span><span class="swatch" style="background:var(--c-pitch)"></span><b>pitch</b> 倾角(°)</span>
+      <span><span class="swatch" style="background:var(--c-err)"></span><b>err</b> 偏差(°)</span>
+    </div>
+    <canvas id="chAngle"></canvas>
+    <div class="chart-lbl" style="margin-top:10px">
+      <span><span class="swatch" style="background:var(--c-out)"></span><b>out</b> 输出</span>
+    </div>
+    <canvas id="chOut"></canvas>
+    <div class="chart-lbl" style="margin-top:10px">
+      <span><span class="swatch" style="background:var(--c-v)"></span><b>v</b> 速度</span>
+      <span><span class="swatch" style="background:var(--c-bias)"></span><b>bias</b> 角度偏置(°)</span>
+    </div>
+    <canvas id="chV"></canvas>
+  </section>
+
+  <!-- 数值读数（分组） -->
+  <section class="panel span2">
+    <h2>数值</h2>
+    <div id="tiles"></div>
+  </section>
+
+  <!-- PID 调参（分类滑杆） -->
+  <section class="panel">
+    <h2>PID 调参</h2>
+
+    <div class="grp">直立环</div>
+    <div class="slider"><label>Kp</label><input type="range" id="kpRange" min="0" max="120" step="0.5">
+      <input type="number" id="kpNum" step="0.5"><button class="sm" data-p="kp" data-src="kpNum">应用</button></div>
+    <div class="slider"><label>Kd</label><input type="range" id="kdRange" min="0" max="6" step="0.05">
+      <input type="number" id="kdNum" step="0.05"><button class="sm" data-p="kd" data-src="kdNum">应用</button></div>
+
+    <div class="grp">速度环</div>
+    <div class="slider"><label>Ksp</label><input type="range" id="kspRange" min="-2" max="0" step="0.01">
+      <input type="number" id="kspNum" step="0.01"><button class="sm" data-p="ksp" data-src="kspNum">应用</button></div>
+    <div class="slider"><label>Ksi</label><input type="range" id="ksiRange" min="-0.05" max="0" step="0.0005">
+      <input type="number" id="ksiNum" step="0.0005"><button class="sm" data-p="ksi" data-src="ksiNum">应用</button></div>
+
+    <div class="grp">转向环</div>
+    <div class="slider"><label>Kyaw_p</label><input type="range" id="yawpRange" min="0" max="5" step="0.05">
+      <input type="number" id="yawpNum" step="0.05"><button class="sm" data-p="yawp" data-src="yawpNum">应用</button></div>
+    <div class="slider"><label>Kyaw_d</label><input type="range" id="yawdRange" min="-3" max="3" step="0.05">
+      <input type="number" id="yawdNum" step="0.05"><button class="sm" data-p="yawd" data-src="yawdNum">应用</button></div>
+
+    <div class="grp">循迹环</div>
+    <div class="slider"><label>Kline_p</label><input type="range" id="linpRange" min="-3" max="3" step="0.05">
+      <input type="number" id="linpNum" step="0.05"><button class="sm" data-p="linp" data-src="linpNum">应用</button></div>
+    <div class="slider"><label>Kline_d</label><input type="range" id="lindRange" min="-3" max="3" step="0.05">
+      <input type="number" id="lindNum" step="0.05"><button class="sm" data-p="lind" data-src="lindNum">应用</button></div>
+
+    <div class="grp">机械 / 限幅</div>
+    <div class="row"><div class="field"><label>zero</label><input type="number" id="zeroNum" step="0.1">
+      <button class="sm" data-p="zero" data-src="zeroNum">应用</button>
+      <button class="sm ghost" id="zeroGrab" title="把当前倾角设为机械中值">抓取</button></div></div>
+    <div class="row"><div class="field"><label>dz</label><input type="number" id="dzNum" step="1">
+      <button class="sm" data-p="dz" data-src="dzNum">应用</button></div>
+      <div class="field"><label>lim</label><input type="number" id="limNum" step="10">
+      <button class="sm" data-p="lim" data-src="limNum">应用</button></div></div>
+
+    <hr class="divider">
+    <div class="row">
+      <button id="loadBtn" class="primary">⟵ 载入当前值</button>
+      <button id="rstBtn" class="ghost">rst 清积分</button>
+    </div>
+    <p class="hint">滑杆松开即发送；数值框点“应用”发送。<b>载入当前值</b>会拉取小车全部参数（含转向/循迹环）填入上方，方便调试与验收演示。</p>
+  </section>
+
+  <!-- 控制台（开关 + 调节 + 命令） -->
+  <section class="panel">
+    <h2>控制台</h2>
+
+    <div class="grp">功能开关</div>
+    <div class="tog-row"><label class="switch"><input type="checkbox" id="lineTog"><span class="track"></span></label>
+      <span class="lbl">循迹 line</span><span class="st" id="lineTogSt">OFF</span></div>
+    <div class="tog-row"><label class="switch"><input type="checkbox" id="enTog"><span class="track"></span></label>
+      <span class="lbl">电机使能 en</span><span class="st" id="enTogSt">OFF</span></div>
+    <div class="tog-row"><label class="switch"><input type="checkbox" id="logTog"><span class="track"></span></label>
+      <span class="lbl">遥测打印 log</span><span class="st" id="logTogSt">OFF</span></div>
+    <div class="tog-row"><label class="switch"><input type="checkbox" id="camlogTog"><span class="track"></span></label>
+      <span class="lbl">摄像头打印 camlog</span><span class="st" id="camlogTogSt">OFF</span></div>
+
+    <div class="grp">速度 / 转向</div>
+    <div class="slider"><label>spd</label><input type="range" id="spdRange" min="-30" max="30" step="1" value="0">
+      <input type="number" id="spdNum" step="1"><button class="sm" data-p="spd" data-src="spdNum">应用</button></div>
+    <div class="slider"><label>turn</label><input type="range" id="turnRange" min="-300" max="300" step="5" value="0">
+      <input type="number" id="turnNum" step="5"><button class="sm" data-p="turn" data-src="turnNum">应用</button></div>
+    <p class="hint">巡航 <b>spd 10</b> 上循迹赛道；<b>turn</b> 仅在循迹关闭时生效（循迹开时由摄像头接管）。</p>
+
+    <div class="at-status" style="margin-top:10px">
+      <button id="balBtn" class="ghost">bal 恢复平衡</button>
+      <button id="camBtn" class="ghost">cam 读循迹</button>
+      <button id="showBtn" class="ghost">show 查参数</button>
+    </div>
+
+    <hr class="divider">
+    <div class="grp">命令台</div>
+    <div id="console"></div>
+    <div class="row" style="margin-top:8px">
+      <input id="cmdInput" placeholder="任意命令，如 show / kp 42 / help" style="flex:1">
+      <button id="cmdSend" class="primary">发送</button>
+    </div>
+    <p class="hint">收发全部内容自动写入日志文件。</p>
+  </section>
+
+  <!-- 日志 -->
+  <section class="panel span2">
+    <h2>日志记录</h2>
+    <div class="at-status">
+      <button id="logStart">开始</button>
+      <button id="logStop" class="ghost">停止</button>
+      <button id="logNew" class="ghost">新会话</button>
+      <span class="grow"></span>
+      <span class="hint" id="sessInfo" style="margin:0">会话目录：—</span>
+      <span class="hint" id="sessCount" style="margin:0">遥测条数：0</span>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const N = 400;                       // 曲线环形缓冲长度
+const buf = {pitch:[],err:[],out:[],v:[],bias:[]};
+function push(k,val){ const a=buf[k]; a.push(val); if(a.length>N) a.shift(); }
+let last = null;
+
+// ---------- WebSocket ----------
+let ws, wsReady=false;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = ()=>{ wsReady=true; setTimeout(()=>sendCmd("show"), 800); };  // 连上自动拉一次参数
+  ws.onclose = ()=>{ wsReady=false; setTimeout(connect,1500); };
+  ws.onmessage = (ev)=>{ let m; try{m=JSON.parse(ev.data)}catch(e){return} handle(m); };
+}
+function sendWS(o){ if(wsReady) ws.send(JSON.stringify(o)); }
+function sendCmd(line){ sendWS({type:"cmd", line}); }
+
+// ---------- 消息处理 ----------
+function handle(m){
+  if(m.type==="tele"){ onTele(m.d); }
+  else if(m.type==="text"){ logLine(m.s); parseConfig(m.s); }
+  else if(m.type==="status"){ onStatus(m); }
+}
+function onTele(d){
+  last=d;
+  push("pitch",d.pitch); push("err",d.err); push("out",d.out); push("v",d.v); push("bias",d.bias);
+  renderTiles(d);
+  const st=document.getElementById("statePill");
+  st.className="pill "+(d.st===0?"on":(d.st===1||d.st===3?"off":""));
+  document.getElementById("stateText").textContent="状态: "+d.st_name;
+  // 电机使能开关随遥测状态同步（st=3 即急停失能）
+  const en=document.getElementById("enTog"); const enabled=(d.st!==3);
+  if(en.checked!==enabled){ en.checked=enabled; updateTogSt("enTog"); }
+}
+function onStatus(m){
+  setPill("connPill","connText", m.connected, m.connected?"已连接 "+(m.device||""):"未连接");
+  setPill("logPill","logText", m.logging, m.logging?"记录中":"未记录");
+  document.getElementById("sessInfo").textContent="会话目录："+(m.session||"—");
+  document.getElementById("sessCount").textContent="遥测条数："+(m.tele_count||0);
+}
+function setPill(pid,tid,on,text){
+  const p=document.getElementById(pid); p.className="pill "+(on?"on":"off");
+  document.getElementById(tid).textContent=text;
+}
+
+// ---------- 数值读数（分组） ----------
+const TILE_GROUPS=[
+  {title:"姿态", items:[["pitch","倾角 pitch°"],["err","偏差 err°"],["w","角速度 ω°/s"]]},
+  {title:"运动 / 输出", items:[["out","直立输出 out"],["v","合成速度 v"],["bias","速度偏置 bias°"],
+    ["spd_l","左轮 spdL"],["spd_r","右轮 spdR"]]},
+  {title:"当前参数(遥测)", items:[["kp","Kp"],["kd","Kd"],["ksp","Ksp"],["ksi","Ksi"]]},
+];
+function fmt(k,v){ if(typeof v!=="number") return v;
+  const dec = k==="ksi"?5 : (k==="ksp"?4 : (Math.abs(v)>=100?0:2));
+  return v.toFixed(dec); }
+function renderTiles(d){
+  const box=document.getElementById("tiles");
+  if(!box.dataset.built){
+    box.innerHTML=TILE_GROUPS.map(g=>
+      `<div class="tile-grp"><div class="grp">${g.title}</div><div class="tiles">`+
+      g.items.map(([k,l])=>`<div class="tile"><div class="k">${l}</div><div class="v" id="t_${k}">—</div></div>`).join("")+
+      `</div></div>`).join("");
+    box.dataset.built="1";
+  }
+  for(const g of TILE_GROUPS) for(const [k] of g.items){
+    const e=document.getElementById("t_"+k); if(e) e.textContent=fmt(k,d[k]);
+  }
+}
+
+// ---------- 命令台 ----------
+function logLine(s){
+  const c=document.getElementById("console");
+  const cls = s.startsWith(">")?"tx":"";
+  const near = c.scrollTop+c.clientHeight >= c.scrollHeight-30;
+  const div=document.createElement("div"); if(cls)div.className=cls; div.textContent=s; c.appendChild(div);
+  while(c.childNodes.length>400) c.removeChild(c.firstChild);
+  if(near) c.scrollTop=c.scrollHeight;
+}
+
+// ---------- 图表 ----------
+function drawStrip(id, series){
+  const cv=document.getElementById(id), dpr=window.devicePixelRatio||1;
+  const w=cv.clientWidth, h=cv.clientHeight||150;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=w*dpr;cv.height=h*dpr;}
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+  let lo=Infinity,hi=-Infinity;
+  for(const s of series) for(const v of s.data){ if(v<lo)lo=v; if(v>hi)hi=v; }
+  if(!isFinite(lo)||!isFinite(hi)){lo=-1;hi=1;}
+  if(hi-lo<1e-6){hi+=1;lo-=1;} const pad=(hi-lo)*0.12; lo-=pad; hi+=pad;
+  const css=getComputedStyle(document.documentElement);
+  const gridc=css.getPropertyValue("--line").trim();
+  const Y=v=> h-((v-lo)/(hi-lo))*h;
+  ctx.strokeStyle=gridc; ctx.lineWidth=1; ctx.globalAlpha=.7;
+  for(let g=0;g<=4;g++){ const y=h*g/4; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke(); }
+  if(lo<0&&hi>0){ ctx.globalAlpha=1;ctx.strokeStyle=gridc;ctx.lineWidth=1.4;
+    const y=Y(0);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke(); }
+  ctx.globalAlpha=1;
+  for(const s of series){ const d=s.data,n=d.length; if(!n)continue;
+    ctx.strokeStyle=s.color;ctx.lineWidth=1.6;ctx.beginPath();
+    for(let i=0;i<n;i++){ const x=w-((n-1-i)/(N-1))*w, y=Y(d[i]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke(); }
+}
+const C=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+function raf(){
+  drawStrip("chAngle",[{data:buf.pitch,color:C("--c-pitch")},{data:buf.err,color:C("--c-err")}]);
+  drawStrip("chOut",[{data:buf.out,color:C("--c-out")}]);
+  drawStrip("chV",[{data:buf.v,color:C("--c-v")},{data:buf.bias,color:C("--c-bias")}]);
+  requestAnimationFrame(raf);
+}
+
+// ---------- 参数控件（滑杆 + 数值框） ----------
+// 数值框“应用”按钮：发送 `<param> <值>`
+document.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>{
+  const v=document.getElementById(b.dataset.src).value.trim();
+  if(v!=="") sendCmd(`${b.dataset.p} ${v}`);
+});
+// 滑杆 ↔ 数值框联动；滑杆松开即发送
+const SLIDERS=[["kp","kp"],["kd","kd"],["ksp","ksp"],["ksi","ksi"],
+  ["yawp","yawp"],["yawd","yawd"],["linp","linp"],["lind","lind"],
+  ["spd","spd"],["turn","turn"]];
+function bindSlider(key,cmd){
+  const r=document.getElementById(key+"Range"), n=document.getElementById(key+"Num");
+  if(!r||!n) return;
+  r.oninput=()=>{ n.value=r.value; };
+  r.onchange=()=>{ sendCmd(`${cmd} ${r.value}`); };
+  n.onchange=()=>{ if(n.value!=="") r.value=n.value; };
+}
+SLIDERS.forEach(([k,c])=>bindSlider(k,c));
+
+// 每个参数显示的小数位
+const DEC={kp:2,kd:3,ksp:4,ksi:5,yawp:3,yawd:3,linp:3,lind:3,zero:2,dz:0,lim:0,spd:0,turn:0};
+function setParam(key,val){
+  const n=document.getElementById(key+"Num"), r=document.getElementById(key+"Range");
+  const f=(key in DEC)?DEC[key]:2;
+  if(n) n.value=(+val).toFixed(f);
+  if(r) r.value=val;
+}
+
+// ---------- 解析固件 show 回显 → 回填滑杆/开关 ----------
+// show 格式: "Kp=48.00 Kd=2.600 | Ksp=-0.95 Ksi=-0.009 spd=0 | zero=-2.5 dzL=0 dzR=0 lim=1000 | tele=on en=on"
+//            "转向: Kyaw_p=1.0 Kyaw_d=-0.5 turn=0"   "循迹: line=off Kline_p=1.0 Kline_d=0"
+const SHOW_MAP={Kp:"kp",Kd:"kd",Ksp:"ksp",Ksi:"ksi",Kyaw_p:"yawp",Kyaw_d:"yawd",
+  Kline_p:"linp",Kline_d:"lind",zero:"zero",dzL:"dz",lim:"lim",spd:"spd",turn:"turn"};
+const TOG_SHOW={en:"enTog",line:"lineTog",tele:"logTog"};
+function parseConfig(s){
+  const re=/([A-Za-z_]+)\s*=\s*(-?[0-9.]+|on|off)/g; let mm;
+  while((mm=re.exec(s))){
+    const key=mm[1], val=mm[2];
+    if(key in SHOW_MAP){ const num=parseFloat(val); if(!isNaN(num)) setParam(SHOW_MAP[key], num); }
+    else if(key in TOG_SHOW){ const t=document.getElementById(TOG_SHOW[key]);
+      if(t){ t.checked=(val==="on"); updateTogSt(TOG_SHOW[key]); } }
+  }
+}
+
+// ---------- 开关 switch ----------
+const TOGGLES=[["lineTog","line"],["enTog","en"],["logTog","log"],["camlogTog","camlog"]];
+function updateTogSt(id){
+  const t=document.getElementById(id), st=document.getElementById(id+"St");
+  if(st){ st.textContent=t.checked?"ON":"OFF"; st.style.color=t.checked?"var(--ok)":"var(--muted)"; }
+}
+TOGGLES.forEach(([id,cmd])=>{
+  const t=document.getElementById(id);
+  t.onchange=()=>{ sendCmd(`${cmd} ${t.checked?1:0}`); updateTogSt(id); };
+  updateTogSt(id);
+});
+
+// ---------- 动作按钮 ----------
+document.getElementById("rstBtn").onclick=()=>sendCmd("rst");
+document.getElementById("zeroGrab").onclick=()=>sendCmd("zero");
+document.getElementById("balBtn").onclick=()=>sendCmd("bal");
+document.getElementById("camBtn").onclick=()=>sendCmd("cam");
+document.getElementById("showBtn").onclick=()=>sendCmd("show");
+document.getElementById("loadBtn").onclick=()=>{
+  // 立即用最近遥测填直立/速度4项（秒回填），再发 show 拉取转向/循迹/机械限幅等全部参数
+  if(last){ setParam("kp",last.kp); setParam("kd",last.kd); setParam("ksp",last.ksp); setParam("ksi",last.ksi); }
+  sendCmd("show");
+};
+
+// ---------- 急停 & 命令台 ----------
+document.getElementById("estopBtn").onclick=()=>sendCmd("stop");
+const ci=document.getElementById("cmdInput");
+document.getElementById("cmdSend").onclick=()=>{ if(ci.value.trim()){sendCmd(ci.value.trim());ci.value="";} };
+ci.addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefault();document.getElementById("cmdSend").click();} });
+
+// ---------- 日志控件 ----------
+document.getElementById("logStart").onclick=()=>sendWS({type:"log",action:"start"});
+document.getElementById("logStop").onclick=()=>sendWS({type:"log",action:"stop"});
+document.getElementById("logNew").onclick=()=>sendWS({type:"log",action:"new"});
+
+connect(); requestAnimationFrame(raf);
+</script>
+</body>
+</html>

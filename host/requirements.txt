@@ -1,0 +1,4 @@
+# 平衡车 BLE 上位机依赖（Python 3.9+，建议 3.10 或更新）
+bleak>=0.22        # 跨平台 BLE；Windows 走 WinRT 后端
+aiohttp>=3.9       # 本地网页仪表盘 + WebSocket（单事件循环，与 bleak 共存）
+numpy>=1.24        # autotune 指标计算（缺了也能跑，有纯 Python 退化实现）
